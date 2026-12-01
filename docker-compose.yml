@@ -76,7 +76,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: dev
-    command: go run ./cmd/worker
+    command: sh -c "go build -o /tmp/worker ./cmd/worker && exec /tmp/worker"
     environment:
       - DATABASE_URL=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       - S3_ENDPOINT=minio:9000
