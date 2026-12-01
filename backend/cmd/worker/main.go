@@ -8,7 +8,10 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"time"
+
+	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -18,6 +21,37 @@ import (
 	"github.com/pahan-fe/lite-streaming/backend/internal/storage"
 	"github.com/pahan-fe/lite-streaming/backend/internal/transcoder"
 )
+
+const maxParallelUploads = 4
+
+func uploadSegment(ctx context.Context, str *storage.S3Storage, hlsDir, hlsKey, name string) error {
+	segmentPath := hlsDir + "/" + name
+
+	segmentFile, readErr := os.Open(segmentPath)
+	if readErr != nil {
+		return fmt.Errorf("Failed to read segment: %v", readErr)
+	}
+	defer segmentFile.Close()
+
+	var ext string
+	if strings.HasSuffix(name, ".m3u8") {
+		ext = "application/vnd.apple.mpegurl"
+	} else {
+		ext = "video/mp2t"
+	}
+
+	fileInfo, fileInfoErr := segmentFile.Stat()
+	if fileInfoErr != nil {
+		return fmt.Errorf("Failed to get fileInfo: %v", fileInfoErr)
+	}
+
+	uploadErr := str.Upload(ctx, hlsKey+"/"+name, segmentFile, ext, fileInfo.Size())
+	if uploadErr != nil {
+		return fmt.Errorf("Failed to upload segment: %v", uploadErr)
+	}
+
+	return nil
+}
 
 func processMessage(ctx context.Context, body []byte, repo *repository.VideoRepository, str *storage.S3Storage, tc *transcoder.Transcoder) (err error) {
 	var videoId string
@@ -99,37 +133,62 @@ func processMessage(ctx context.Context, body []byte, repo *repository.VideoRepo
 
 	var hlsKey = "videos/" + videoId + "/hls"
 
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxParallelUploads)
+
+	uploadCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
 	for _, segment := range segments {
-		segmentPath := hlsDir + "/" + segment.Name()
-
-		segmentFile, readErr := os.Open(segmentPath)
-		if readErr != nil {
-			return fmt.Errorf("Failed to read segment: %v", readErr)
+		if uploadCtx.Err() != nil {
+			break
 		}
 
-		var ext string
-		if strings.HasSuffix(segment.Name(), ".m3u8") {
-			ext = "application/vnd.apple.mpegurl"
-		} else {
-			ext = "video/mp2t"
-		}
+		sem <- struct{}{}
 
-		fileInfo, fileInfoErr := segmentFile.Stat()
-		if fileInfoErr != nil {
-			segmentFile.Close()
-			return fmt.Errorf("Failed to get fileInfo: %v", fileInfoErr)
-		}
+		wg.Go(func() {
+			defer func() {
+				<-sem
+			}()
+			defer func() {
+				if r := recover(); r != nil {
+					cancel(fmt.Errorf("panic uploading %s: %v", segment.Name(), r))
+				}
+			}()
 
-		uploadErr := str.Upload(ctx, hlsKey+"/"+segment.Name(), segmentFile, ext, fileInfo.Size())
-		segmentFile.Close()
-		if uploadErr != nil {
-			return fmt.Errorf("Failed to upload segment: %v", uploadErr)
-		}
+			err := uploadSegment(uploadCtx, str, hlsDir, hlsKey, segment.Name())
+			if err != nil {
+				cancel(err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if cause := context.Cause(uploadCtx); cause != nil {
+		return cause
 	}
 
 	repo.UpdateStatus(ctx, video.ID, "ready")
 
 	return nil
+}
+
+func handleMessage(ctx context.Context, msg amqp.Delivery, repo *repository.VideoRepository, str *storage.S3Storage, tc *transcoder.Transcoder) {
+	msgCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+
+	err := processMessage(msgCtx, msg.Body, repo, str, tc)
+
+	if err != nil {
+		slog.ErrorContext(
+			ctx,
+			"Failed to process message",
+			"err", err,
+		)
+		msg.Nack(false, false)
+	} else {
+		msg.Ack(false)
+	}
 }
 
 func main() {
@@ -163,19 +222,6 @@ func main() {
 
 	msgs, _ := mq.Consume(ctx, "transcode")
 	for msg := range msgs {
-		msgCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		err := processMessage(msgCtx, msg.Body, repo, str, tc)
-		cancel()
-
-		if err != nil {
-			slog.ErrorContext(
-				ctx,
-				"Failed to process message",
-				"err", err,
-			)
-			msg.Nack(false, false)
-		} else {
-			msg.Ack(false)
-		}
+		handleMessage(ctx, msg, repo, str, tc)
 	}
 }
