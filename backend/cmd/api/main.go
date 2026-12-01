@@ -1,9 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -61,9 +66,27 @@ func main() {
 	mux.HandleFunc("GET /api/videos/{id}/stream", videoHandler.HandleStream)
 	mux.HandleFunc("GET /api/videos/{id}/hls/{filename}", videoHandler.HandleHLSFile)
 
-	err := http.ListenAndServe(":8080", loggerMux)
+	server := &http.Server{Addr: ":8080", Handler: loggerMux}
+
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		err := server.ListenAndServe()
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("Failed to start server", "err", err)
+			os.Exit(1)
+		}
+	}()
+
+	<-signalCtx.Done()
+	slog.Info("shutting down api server")
+
+	shutDownContext, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	err := server.Shutdown(shutDownContext)
 	if err != nil {
-		slog.Error("Failed to start server", "err", err)
-		os.Exit(1)
+		slog.Error("Failed to shutdown server", "err", err)
 	}
 }
