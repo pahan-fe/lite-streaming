@@ -7,8 +7,10 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -180,12 +182,18 @@ func handleMessage(ctx context.Context, msg amqp.Delivery, repo *repository.Vide
 	err := processMessage(msgCtx, msg.Body, repo, str, tc)
 
 	if err != nil {
-		slog.ErrorContext(
-			ctx,
-			"Failed to process message",
-			"err", err,
-		)
-		msg.Nack(false, false)
+		turnOf := ctx.Err()
+		if turnOf != nil {
+			slog.InfoContext(ctx, "shutdown: message requeued", "err", turnOf)
+			msg.Nack(false, true)
+		} else {
+			slog.ErrorContext(
+				ctx,
+				"Failed to process message",
+				"err", err,
+			)
+			msg.Nack(false, false)
+		}
 	} else {
 		msg.Ack(false)
 	}
@@ -195,7 +203,9 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	cfg := config.Load()
 
 	db, err := sqlx.Connect("postgres", cfg.DatabaseURL)
@@ -221,7 +231,18 @@ func main() {
 	tc := transcoder.NewTranscoder()
 
 	msgs, _ := mq.Consume(ctx, "transcode")
-	for msg := range msgs {
-		handleMessage(ctx, msg, repo, str, tc)
+
+	for {
+		select {
+		case msg, ok := <-msgs:
+			if !ok {
+				slog.Error("message channel closed")
+				return
+			}
+			handleMessage(ctx, msg, repo, str, tc)
+		case <-ctx.Done():
+			slog.Info("shutting down worker")
+			return
+		}
 	}
 }
