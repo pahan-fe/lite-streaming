@@ -2,11 +2,13 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 
+	"github.com/pahan-fe/lite-streaming/backend/internal/model"
 	"github.com/pahan-fe/lite-streaming/backend/internal/service"
 )
 
@@ -67,8 +69,13 @@ func (h *VideoHandler) HandleGetByID(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 
 	video, videoErr := h.service.GetByID(ctx, id)
-	if videoErr != nil {
+	if errors.Is(videoErr, model.ErrNotFound) {
 		http.Error(w, "Video not found", http.StatusNotFound)
+		return
+	}
+	if videoErr != nil {
+		slog.ErrorContext(ctx, "Failed to get video", "err", videoErr)
+		http.Error(w, "Error fetching video", http.StatusInternalServerError)
 		return
 	}
 

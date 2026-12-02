@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/pahan-fe/lite-streaming/backend/internal/model"
@@ -21,6 +23,10 @@ func (r *VideoRepository) Create(ctx context.Context, video *model.Video) error 
 func (r *VideoRepository) GetByID(ctx context.Context, id string) (*model.Video, error) {
 	var video model.Video
 	err := r.db.GetContext(ctx, &video, "SELECT * FROM videos WHERE id = $1", id)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, model.ErrNotFound
+	}
 
 	if err != nil {
 		return nil, err
