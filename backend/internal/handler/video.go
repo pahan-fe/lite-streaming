@@ -54,7 +54,13 @@ func (h *VideoHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	videos, videosErr := h.service.List(ctx, cursor, limit)
+	if errors.Is(videosErr, model.ErrInvalidCursor) {
+		slog.WarnContext(ctx, "Invalid cursor", "err", videosErr)
+		http.Error(w, "Invalid cursor", http.StatusBadRequest)
+		return
+	}
 	if videosErr != nil {
+		slog.ErrorContext(ctx, "Error fetching videos", "err", videosErr)
 		http.Error(w, "Error fetching videos", http.StatusInternalServerError)
 		return
 	}

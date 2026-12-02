@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -48,17 +48,17 @@ func decodeCursor(s string) (*model.Cursor, error) {
 
 	decoded, err := base64.URLEncoding.DecodeString(s)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", model.ErrInvalidCursor, err)
 	}
 
 	parts := strings.SplitN(string(decoded), "|", 2)
 	if len(parts) != 2 {
-		return nil, errors.New("invalid cursor")
+		return nil, model.ErrInvalidCursor
 	}
 
 	createdAt, err := time.Parse(time.RFC3339Nano, parts[0])
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", model.ErrInvalidCursor, err)
 	}
 
 	return &model.Cursor{ID: parts[1], CreatedAt: createdAt}, nil
