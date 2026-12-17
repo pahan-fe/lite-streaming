@@ -31,7 +31,7 @@ func uploadSegment(ctx context.Context, str *storage.S3Storage, hlsDir, hlsKey, 
 
 	segmentFile, readErr := os.Open(segmentPath)
 	if readErr != nil {
-		return fmt.Errorf("Failed to read segment: %v", readErr)
+		return fmt.Errorf("Failed to read segment: %w", readErr)
 	}
 	defer segmentFile.Close()
 
@@ -44,12 +44,12 @@ func uploadSegment(ctx context.Context, str *storage.S3Storage, hlsDir, hlsKey, 
 
 	fileInfo, fileInfoErr := segmentFile.Stat()
 	if fileInfoErr != nil {
-		return fmt.Errorf("Failed to get fileInfo: %v", fileInfoErr)
+		return fmt.Errorf("Failed to get fileInfo: %w", fileInfoErr)
 	}
 
 	uploadErr := str.Upload(ctx, hlsKey+"/"+name, segmentFile, ext, fileInfo.Size())
 	if uploadErr != nil {
-		return fmt.Errorf("Failed to upload segment: %v", uploadErr)
+		return fmt.Errorf("Failed to upload segment: %w", uploadErr)
 	}
 
 	return nil
@@ -66,7 +66,10 @@ func processMessage(ctx context.Context, body []byte, repo *repository.VideoRepo
 				"video_id", videoId,
 			)
 			if videoId != "" {
-				repo.UpdateStatus(ctx, videoId, "failed")
+				updateFailedStatesErr := repo.UpdateStatus(ctx, videoId, "failed")
+				if updateFailedStatesErr != nil {
+					slog.ErrorContext(ctx, "Failed to set failed status", "err", updateFailedStatesErr, "video_id", videoId)
+				}
 			}
 			err = fmt.Errorf("panic: %v", r)
 		}
@@ -76,61 +79,67 @@ func processMessage(ctx context.Context, body []byte, repo *repository.VideoRepo
 
 	unmarshalErr := json.Unmarshal(body, &task)
 	if unmarshalErr != nil {
-		return fmt.Errorf("Failed to parse message: %v", unmarshalErr)
+		return fmt.Errorf("Failed to parse message: %w", unmarshalErr)
 	}
 
 	tmpDir, tmpDirErr := os.MkdirTemp("", "transcode-")
 	if tmpDirErr != nil {
-		return fmt.Errorf("Failed to create temporary directory: %v", tmpDirErr)
+		return fmt.Errorf("Failed to create temporary directory: %w", tmpDirErr)
 	}
 	defer os.RemoveAll(tmpDir)
 
 	videoId = task["video_id"]
 	defer func() {
 		if err != nil {
-			repo.UpdateStatus(ctx, videoId, "failed")
+			updateFailedStatesErr := repo.UpdateStatus(ctx, videoId, "failed")
+			if updateFailedStatesErr != nil {
+				slog.ErrorContext(ctx, "Failed to set failed status", "err", updateFailedStatesErr, "video_id", videoId)
+			}
 		}
 	}()
 
 	video, videoErr := repo.GetByID(ctx, videoId)
 	if videoErr != nil {
-		return fmt.Errorf("Failed to get video by ID: %v", videoErr)
+		return fmt.Errorf("Failed to get video by ID: %w", videoErr)
 	}
 
 	reader, originVideoErr := str.Get(ctx, video.S3RawKey)
 	if originVideoErr != nil {
-		return fmt.Errorf("Failed to get origin video: %v", originVideoErr)
+		return fmt.Errorf("Failed to get origin video: %w", originVideoErr)
 	}
 	defer reader.Close()
 
-	repo.UpdateStatus(ctx, video.ID, "processing")
+	updateStatusErr := repo.UpdateStatus(ctx, video.ID, "processing")
+	if updateStatusErr != nil {
+		return fmt.Errorf("Failed to set processing status: %w", updateStatusErr)
+	}
 
 	var inputPath = tmpDir + "/input.mp4"
 
 	inputFile, inputFileErr := os.Create(inputPath)
 	if inputFileErr != nil {
-		return fmt.Errorf("Failed temp file creation: %v", inputFileErr)
+		return fmt.Errorf("Failed temp file creation: %w", inputFileErr)
 	}
 
 	_, copyErr := io.Copy(inputFile, reader)
 	if copyErr != nil {
 		inputFile.Close()
-		return fmt.Errorf("Failed writing to temp file: %v", copyErr)
+		return fmt.Errorf("Failed writing to temp file: %w", copyErr)
 	}
 
 	if closeErr := inputFile.Close(); closeErr != nil {
-		return fmt.Errorf("Failed closing file: %v", closeErr)
+		return fmt.Errorf("Failed closing file: %w", closeErr)
 	}
 
 	var hlsDir = tmpDir + "/hls"
 	transcodeErr := tc.TranscodeToHLS(ctx, inputPath, hlsDir)
 	if transcodeErr != nil {
-		return fmt.Errorf("Failed to transcode video: %v", transcodeErr)
+		return fmt.Errorf("Failed to transcode video: %w", transcodeErr)
 	}
 
 	segments, segmentsErr := os.ReadDir(hlsDir)
 	if segmentsErr != nil {
-		return fmt.Errorf("Failed to read temporary directory: %v", segmentsErr)
+		return fmt.Errorf("Failed to read temporary directory: %w", segmentsErr)
 	}
 
 	var hlsKey = "videos/" + videoId + "/hls"
@@ -170,7 +179,10 @@ func processMessage(ctx context.Context, body []byte, repo *repository.VideoRepo
 		return cause
 	}
 
-	repo.UpdateStatus(ctx, video.ID, "ready")
+	updateReadyStatusErr := repo.UpdateStatus(ctx, video.ID, "ready")
+	if updateReadyStatusErr != nil {
+		return fmt.Errorf("Failed to update ready status: %w", updateReadyStatusErr)
+	}
 
 	return nil
 }
@@ -230,7 +242,11 @@ func main() {
 	repo := repository.NewVideoRepository(db)
 	tc := transcoder.NewTranscoder()
 
-	msgs, _ := mq.Consume(ctx, "transcode")
+	msgs, consumeErr := mq.Consume(ctx, "transcode")
+	if consumeErr != nil {
+		slog.Error("Failed to consume queue", "err", consumeErr)
+		os.Exit(1)
+	}
 
 	for {
 		select {
