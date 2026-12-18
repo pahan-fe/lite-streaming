@@ -34,7 +34,6 @@ func (m *mockRepo) Create(ctx context.Context, video *model.Video) error {
 	return m.createErr
 }
 func (m *mockRepo) GetByID(ctx context.Context, id string) (*model.Video, error) {
-
 	return m.getByIDVideo, m.getByIDErr
 }
 func (m *mockRepo) GetAll(ctx context.Context, cursor *model.Cursor, limit int) ([]model.Video, error) {
@@ -56,7 +55,7 @@ func (m *mockStorage) Get(ctx context.Context, key string) (io.ReadCloser, error
 func (m *mockStorage) Upload(ctx context.Context, key string, data io.Reader, contentType string, fileSize int64) error {
 	return m.uploadErr
 }
-func (m *mockStorage) Delete(ctx context.Context, key string) error {
+func (m *mockStorage) DeletePrefix(ctx context.Context, prefix string) error {
 	return m.deleteErr
 }
 

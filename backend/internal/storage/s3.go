@@ -39,10 +39,18 @@ func (s *S3Storage) Get(ctx context.Context, key string) (io.ReadCloser, error) 
 	return obj, nil
 }
 
-func (s *S3Storage) Delete(ctx context.Context, key string) error {
-	err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
-	if err != nil {
-		return err
+func (s *S3Storage) DeletePrefix(ctx context.Context, prefix string) error {
+	listCh := s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true})
+
+	for objInfo := range listCh {
+		if objInfo.Err != nil {
+			return fmt.Errorf("Failed to list objects: %w", objInfo.Err)
+		}
+
+		err := s.client.RemoveObject(ctx, s.bucket, objInfo.Key, minio.RemoveObjectOptions{})
+		if err != nil {
+			return fmt.Errorf("Failed to remove %s: %w", objInfo.Key, err)
+		}
 	}
 
 	return nil

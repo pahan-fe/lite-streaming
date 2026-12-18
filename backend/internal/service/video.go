@@ -27,7 +27,7 @@ type Publisher interface {
 type Storage interface {
 	Upload(ctx context.Context, key string, reader io.Reader, contentType string, size int64) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
-	Delete(ctx context.Context, key string) error
+	DeletePrefix(ctx context.Context, prefix string) error
 }
 
 type VideoService struct {
@@ -116,7 +116,7 @@ func (s *VideoService) Delete(ctx context.Context, id string) error {
 		return err
 	}
 
-	deleteErr := s.storage.Delete(ctx, video.S3RawKey)
+	deleteErr := s.storage.DeletePrefix(ctx, "videos/"+video.ID+"/")
 	if deleteErr != nil {
 		return deleteErr
 	}
