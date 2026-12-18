@@ -23,6 +23,15 @@ func (h *VideoHandler) HandleUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, h.limit)
 
 	err := r.ParseMultipartForm(32 << 20)
+
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		slog.WarnContext(ctx, "Limit reached", "limit", maxErr.Limit)
+
+		http.Error(w, "File too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+
 	if err != nil {
 		http.Error(w, "Error parsing form data", http.StatusBadRequest)
 		return
