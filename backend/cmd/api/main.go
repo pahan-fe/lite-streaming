@@ -57,7 +57,7 @@ func main() {
 
 	repo := repository.NewVideoRepository(db)
 	videoService := service.NewVideoService(repo, mq, str)
-	videoHandler := handler.NewVideoHandler(videoService)
+	videoHandler := handler.NewVideoHandler(videoService, cfg.MaxUploadSize)
 
 	mux.HandleFunc("POST /api/videos", videoHandler.HandleUpload)
 	mux.HandleFunc("GET /api/videos", videoHandler.HandleList)

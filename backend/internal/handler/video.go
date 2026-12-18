@@ -14,10 +14,13 @@ import (
 
 type VideoHandler struct {
 	service *service.VideoService
+	limit   int64
 }
 
 func (h *VideoHandler) HandleUpload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+
+	r.Body = http.MaxBytesReader(w, r.Body, h.limit)
 
 	err := r.ParseMultipartForm(32 << 20)
 	if err != nil {
@@ -142,6 +145,6 @@ func (h *VideoHandler) HandleHLSFile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func NewVideoHandler(service *service.VideoService) *VideoHandler {
-	return &VideoHandler{service: service}
+func NewVideoHandler(service *service.VideoService, limit int64) *VideoHandler {
+	return &VideoHandler{service: service, limit: limit}
 }
