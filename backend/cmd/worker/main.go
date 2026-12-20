@@ -196,7 +196,7 @@ func handleMessage(ctx context.Context, msg amqp.Delivery, repo *repository.Vide
 	if err != nil {
 		turnOf := ctx.Err()
 		if turnOf != nil {
-			slog.InfoContext(ctx, "shutdown: message requeued", "err", turnOf)
+			slog.InfoContext(ctx, "shutdown: message requeued", "err", err)
 			msg.Nack(false, true)
 		} else {
 			slog.ErrorContext(
