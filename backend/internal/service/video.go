@@ -170,12 +170,15 @@ func (s *VideoService) GetRawStream(ctx context.Context, id string) (io.ReadClos
 }
 
 func (s *VideoService) GetHLSFile(ctx context.Context, id string, filename string) (io.ReadCloser, string, error) {
-	_, videoErr := s.repo.GetByID(ctx, id)
+	video, videoErr := s.repo.GetByID(ctx, id)
 	if videoErr != nil {
 		return nil, "", videoErr
 	}
+	if video.S3HLSKey == "" {
+		return nil, "", model.ErrNotFound
+	}
 
-	key := "videos/" + id + "/hls/" + filename
+	key := video.S3HLSKey + "/" + filename
 	reader, storageErr := s.storage.Get(ctx, key)
 
 	if storageErr != nil {

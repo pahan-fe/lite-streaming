@@ -141,7 +141,12 @@ func (h *VideoHandler) HandleHLSFile(w http.ResponseWriter, r *http.Request) {
 	filename := r.PathValue("filename")
 
 	reader, contentType, err := h.service.GetHLSFile(ctx, id, filename)
+	if errors.Is(err, model.ErrNotFound) {
+		http.Error(w, "HLS file not found", http.StatusNotFound)
+		return
+	}
 	if err != nil {
+		slog.ErrorContext(ctx, "Handle HLS file error", "err", err)
 		http.Error(w, "Error fetching HLS file", http.StatusInternalServerError)
 		return
 	}
