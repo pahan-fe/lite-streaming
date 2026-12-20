@@ -238,6 +238,7 @@ func main() {
 		slog.Error("Failed to initialize queue", "err", queueErr)
 		os.Exit(1)
 	}
+	defer mq.Close()
 
 	repo := repository.NewVideoRepository(db)
 	tc := transcoder.NewTranscoder()
