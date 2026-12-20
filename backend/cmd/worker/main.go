@@ -179,7 +179,7 @@ func processMessage(ctx context.Context, body []byte, repo *repository.VideoRepo
 		return cause
 	}
 
-	updateReadyStatusErr := repo.UpdateStatus(ctx, video.ID, "ready")
+	updateReadyStatusErr := repo.MarkReady(ctx, video.ID, hlsKey)
 	if updateReadyStatusErr != nil {
 		return fmt.Errorf("Failed to update ready status: %w", updateReadyStatusErr)
 	}

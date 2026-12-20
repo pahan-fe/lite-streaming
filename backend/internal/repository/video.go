@@ -70,6 +70,11 @@ func (r *VideoRepository) UpdateStatus(ctx context.Context, id string, status st
 	return err
 }
 
+func (r *VideoRepository) MarkReady(ctx context.Context, id string, hlsKey string) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE videos SET status = 'ready', updated_at = NOW(), s3_hls_key = $1 WHERE id = $2", hlsKey, id)
+	return err
+}
+
 func (r *VideoRepository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM videos WHERE id = $1", id)
 	return err
