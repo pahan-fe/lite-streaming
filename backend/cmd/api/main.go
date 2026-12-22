@@ -60,12 +60,18 @@ func main() {
 	videoService := service.NewVideoService(repo, mq, str)
 	videoHandler := handler.NewVideoHandler(videoService, cfg.MaxUploadSize)
 
-	mux.HandleFunc("POST /api/videos", videoHandler.HandleUpload)
 	mux.HandleFunc("GET /api/videos", videoHandler.HandleList)
 	mux.HandleFunc("GET /api/videos/{id}", videoHandler.HandleGetByID)
-	mux.HandleFunc("DELETE /api/videos/{id}", videoHandler.HandleDelete)
 	mux.HandleFunc("GET /api/videos/{id}/stream", videoHandler.HandleStream)
 	mux.HandleFunc("GET /api/videos/{id}/hls/{filename}", videoHandler.HandleHLSFile)
+	mux.HandleFunc("POST /api/videos", videoHandler.HandleUpload)
+	mux.HandleFunc("DELETE /api/videos/{id}", videoHandler.HandleDelete)
+
+	authRepo := repository.NewUserRepository(db)
+	authService := service.NewAuthService(authRepo)
+	authHandler := handler.NewAuthHandler(authService)
+
+	mux.HandleFunc("POST /api/auth/register", authHandler.HandleRegister)
 
 	server := &http.Server{Addr: ":8080", Handler: loggerMux}
 
