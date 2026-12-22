@@ -32,20 +32,20 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !strings.Contains(req.Email, "@") || len(req.Password) < 8 || len(req.Password) > 72 {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		http.Error(w, "Invalid email or password (8-72 characters)", http.StatusBadRequest)
 
 		return
 	}
 
 	user, err := h.service.Register(ctx, req.Email, req.Password)
 	if errors.Is(err, model.ErrEmailTaken) {
-		http.Error(w, "Invalid JSON", http.StatusConflict)
+		http.Error(w, "Email already taken", http.StatusConflict)
 
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "Something went wrong", "err", err)
-		http.Error(w, "Invalid JSON", http.StatusInternalServerError)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 
 		return
 	}
