@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 type TokenManager struct {
@@ -41,6 +42,10 @@ func (tm *TokenManager) ParseAccessToken(token string) (string, error) {
 	}
 
 	return claims.Subject, nil
+}
+
+func GenerateRefreshToken() string {
+	return uuid.NewString()
 }
 
 func NewTokenManager(secret string, accessTTL time.Duration) *TokenManager {
