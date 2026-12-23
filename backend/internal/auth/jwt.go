@@ -8,6 +8,9 @@ import (
 	"github.com/google/uuid"
 )
 
+const AccessTTL = 15 * time.Minute
+const RefreshTTL = 30 * 24 * time.Hour
+
 type TokenManager struct {
 	secret    []byte
 	accessTTL time.Duration

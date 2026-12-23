@@ -39,6 +39,10 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 	return user, nil
 }
 
+func (s *AuthService) Login(ctx context.Context, email string, password string) (string, string, string, error) {
+	return "", "", "", nil
+}
+
 func NewAuthService(repo UserRepo) *AuthService {
 	return &AuthService{repo: repo}
 }
