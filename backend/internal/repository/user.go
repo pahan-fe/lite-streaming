@@ -16,7 +16,7 @@ type UserRepository struct {
 
 func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	_, err := r.db.NamedExecContext(ctx, `
-		INSERT into users (id, email, password_hash, created_at) 
+		INSERT into users (id, email, password_hash, created_at)
 		VALUES (:id, :email, :password_hash, :created_at)`,
 		user)
 
