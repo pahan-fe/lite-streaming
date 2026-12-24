@@ -14,6 +14,7 @@ type Config struct {
 	RabbitMQURL   string
 	S3UseSSL      bool
 	MaxUploadSize int64
+	JWTSecret     string
 }
 
 func Load() Config {
@@ -29,5 +30,6 @@ func Load() Config {
 		RabbitMQURL:   os.Getenv("RABBITMQ_URL"),
 		S3UseSSL:      s3UseSsl,
 		MaxUploadSize: maxUploadSize,
+		JWTSecret:     os.Getenv("JWT_SECRET"),
 	}
 }

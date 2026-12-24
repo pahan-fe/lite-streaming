@@ -29,11 +29,9 @@ func (r *RefreshTokenRepository) Create(ctx context.Context, token *model.Refres
 func (r *RefreshTokenRepository) GetByID(ctx context.Context, id string) (*model.RefreshToken, error) {
 	var token model.RefreshToken
 	err := r.db.GetContext(ctx, &token, "SELECT * FROM refresh_tokens WHERE id = $1", id)
-
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, model.ErrNotFound
 	}
-
 	if err != nil {
 		return nil, fmt.Errorf("get token by id: %w", err)
 	}

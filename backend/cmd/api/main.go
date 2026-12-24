@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
+	"github.com/pahan-fe/lite-streaming/backend/internal/auth"
 	"github.com/pahan-fe/lite-streaming/backend/internal/config"
 	"github.com/pahan-fe/lite-streaming/backend/internal/handler"
 	"github.com/pahan-fe/lite-streaming/backend/internal/middleware"
@@ -67,11 +68,14 @@ func main() {
 	mux.HandleFunc("POST /api/videos", videoHandler.HandleUpload)
 	mux.HandleFunc("DELETE /api/videos/{id}", videoHandler.HandleDelete)
 
-	authRepo := repository.NewUserRepository(db)
-	authService := service.NewAuthService(authRepo)
+	userRepo := repository.NewUserRepository(db)
+	refreshRepo := repository.NewRefreshTokenRepository(db)
+	tokens := auth.NewTokenManager(cfg.JWTSecret, auth.AccessTTL)
+	authService := service.NewAuthService(userRepo, tokens, refreshRepo)
 	authHandler := handler.NewAuthHandler(authService)
 
 	mux.HandleFunc("POST /api/auth/register", authHandler.HandleRegister)
+	mux.HandleFunc("POST /api/auth/login", authHandler.HandleLogin)
 
 	server := &http.Server{Addr: ":8080", Handler: loggerMux}
 

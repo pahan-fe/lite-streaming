@@ -60,6 +60,7 @@ services:
       - S3_USE_SSL=false
       - RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
       - MAX_UPLOAD_SIZE=1073741824
+      - JWT_SECRET=${JWT_SECRET}
     ports:
       - "8080:8080"
     volumes:
